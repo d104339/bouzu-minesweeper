@@ -581,6 +581,7 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
   var game = null;
 
   var boardEl = document.getElementById('board');
+  var wrapEl = document.getElementById('boardWrap');
   var counterEl = document.getElementById('counter');
   var timerEl = document.getElementById('timer');
   var faceEl = document.getElementById('face');
@@ -684,7 +685,7 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
     if (e.pointerType === 'mouse') { mouseDown(e, r, c); return; }
     e.preventDefault();
     cancelPress();
-    press = { r: r, c: c, el: el, id: e.pointerId, fired: false, moved: false, x: e.clientX, y: e.clientY, timer: 0 };
+    press = { r: r, c: c, el: el, id: e.pointerId, fired: false, moved: false, x: e.clientX, y: e.clientY, lastX: e.clientX, scrolling: false, timer: 0 };
     el.classList.add('pressing');
     press.timer = setTimeout(function () {
       if (!press) return;
@@ -696,10 +697,21 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
   });
   boardEl.addEventListener('pointermove', function (e) {
     if (!press || e.pointerId !== press.id) return;
+    if (press.scrolling) {
+      // 横ドラッグ中は盤面ラッパーをスクロールする（上級盤面は画面幅より広く、
+      // touch-action:none のためブラウザのパンでは届かない列があることへの対処）
+      wrapEl.scrollLeft -= (e.clientX - press.lastX);
+      press.lastX = e.clientX;
+      return;
+    }
     if (Math.abs(e.clientX - press.x) > 12 || Math.abs(e.clientY - press.y) > 12) {
       press.moved = true;
       clearTimeout(press.timer);
       clearPressVisual();
+      if (Math.abs(e.clientX - press.x) > Math.abs(e.clientY - press.y)) {
+        press.scrolling = true;
+        press.lastX = e.clientX;
+      }
     }
   });
   boardEl.addEventListener('pointerup', function (e) {
