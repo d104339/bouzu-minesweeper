@@ -629,23 +629,19 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
 
   function fitBoard() {
     var w = game.boardWidth;
-    var avail = Math.min(document.documentElement.clientWidth, 560) - 30;
-    var px = Math.max(17, Math.min(38, Math.floor(avail / w)));
+    // タイル寸法はラッパーの内容幅から決める：内容幅を列数で割った
+    // 最大値（上限は従来どおり 38px）。これにより全難易度で
+    // 盤面幅 ≤ ラッパー幅 となり、横スクロールなしで全列が一度に
+    // 見える。上級（30列）では従来の下限 17px を外し、内容幅に
+    // 収まるまで縮小する（375px 幅で 11px）のが今回の変更点。
+    // 初級・中級は従来の計算と同じ値になり、見た目は変わらない。
+    var wrapContentW = wrapEl.clientWidth - 12; // padding 6px × 2
+    var px = Math.max(1, Math.min(38, Math.floor(wrapContentW / w)));
     boardEl.style.setProperty('--tile', px + 'px');
     boardEl.style.gridTemplateColumns = 'repeat(' + w + ', ' + px + 'px)';
-    // 盤面が表示領域に収まる難易度は従来どおり中央寄せ（margin auto）。
-    // 収まらない場合（上級）は左寄せにする：margin auto のままだと、
-    // 溢れた盤面の扱いがエンジン依存になり、WebKit では盤面が中央寄せ
-    // されて左端の列がスクロール原点の外にはみ出し、盤面がズレて
-    // 左側の列に到達できなくなるため。
-    var wrapContentW = wrapEl.clientWidth - 12; // padding 6px × 2
-    if (w * px > wrapContentW) {
-      boardEl.style.marginLeft = '0px';
-      boardEl.style.marginRight = '0px';
-    } else {
-      boardEl.style.marginLeft = 'auto';
-      boardEl.style.marginRight = 'auto';
-    }
+    // 盤面は常に収まるので、従来どおり中央寄せ（margin auto）でよい。
+    boardEl.style.marginLeft = 'auto';
+    boardEl.style.marginRight = 'auto';
   }
   function buildBoard() {
     boardEl.innerHTML = '';
@@ -660,10 +656,10 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
       }
     }
     fitBoard();
-    // 新しい盤面は常に左端（scrollLeft=0）から始める。前のゲームでの
-    // ドラッグスクロールの残り位置や、ブラウザのスクロール位置復元が
-    // 次の盤面に持ち越されると、盤面がズレた状態で始まってしまうため、
-    // レイアウト後にもう一度 0 に固定する。
+    // 盤面は常にラッパー幅に収まるため横スクロールは発生しないが、
+    // ブラウザのスクロール位置復元などが持ち越されても盤面がズレた
+    // 状態で始まらないよう、scrollLeft=0 に固定する（レイアウト後に
+    // もう一度行う）。
     wrapEl.scrollLeft = 0;
     if (window.requestAnimationFrame) {
       requestAnimationFrame(function () { wrapEl.scrollLeft = 0; });
@@ -706,7 +702,7 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
     if (e.pointerType === 'mouse') { mouseDown(e, r, c); return; }
     e.preventDefault();
     cancelPress();
-    press = { r: r, c: c, el: el, id: e.pointerId, fired: false, moved: false, x: e.clientX, y: e.clientY, lastX: e.clientX, scrolling: false, timer: 0 };
+    press = { r: r, c: c, el: el, id: e.pointerId, fired: false, moved: false, x: e.clientX, y: e.clientY, timer: 0 };
     el.classList.add('pressing');
     press.timer = setTimeout(function () {
       if (!press) return;
@@ -718,21 +714,14 @@ module.exports = { MinesweeperGame, RngStream, mulberry32, digitDisplay, DIFFICU
   });
   boardEl.addEventListener('pointermove', function (e) {
     if (!press || e.pointerId !== press.id) return;
-    if (press.scrolling) {
-      // 横ドラッグ中は盤面ラッパーをスクロールする（上級盤面は画面幅より広く、
-      // touch-action:none のためブラウザのパンでは届かない列があることへの対処）
-      wrapEl.scrollLeft -= (e.clientX - press.lastX);
-      press.lastX = e.clientX;
-      return;
-    }
     if (Math.abs(e.clientX - press.x) > 12 || Math.abs(e.clientY - press.y) > 12) {
+      // 押し始めから大きく動いたらドラッグとみなしてプレスを取り消す。
+      // 盤面は常にラッパー幅に収まるようタイル寸法を決めるため横スク
+      // ロールは不要で、旧ドラッグスクロールの scrollLeft 操作は撤去
+      // した（溢れが無いので、残していても実害のない死に処理になる）。
       press.moved = true;
       clearTimeout(press.timer);
       clearPressVisual();
-      if (Math.abs(e.clientX - press.x) > Math.abs(e.clientY - press.y)) {
-        press.scrolling = true;
-        press.lastX = e.clientX;
-      }
     }
   });
   boardEl.addEventListener('pointerup', function (e) {
